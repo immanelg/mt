@@ -1,3 +1,4 @@
+import "./style.css";
 import { h, type VNode, type LooseVNode, type LooseVNodes } from "./vdom.ts";
 
 const env = import.meta.env;
@@ -6,7 +7,7 @@ const API_URL = env.VITE_API_URL;
 if (env.DEV) console.log("env:", JSON.stringify(env));
 
 
-type Language = "en" | "ru" | "zh";
+type Language = "en" | "ru" | "zh" | "fr";
 
 type Input = {
     language: Language,
@@ -32,6 +33,7 @@ const backend = (text: string, src: Language, tgt: Language): Promise<string> =>
         .then(r => r.json())
         .then(json => { 
             console.log(`https://${cx.backend.hostname}/api/v1/${e(src)}/${e(tgt)}/${e(text)}`, json);
+            if (json.error) return "ERROR! "+json.error;
             return json.translation;
         })
         .catch(console.error)
@@ -45,16 +47,23 @@ let translatorTimer: number | undefined;
 const updateTranslations = (source: Input, targets: Input[]) => {
     clearTimeout(translatorTimer);
     translatorTimer = setTimeout(() => {
+        if (env.DEV) console.debug("translate", source);
         Promise.all(targets.map(target => backend(source.text, source.language, target.language)))
             .then(ts => zip(ts, targets).map(([t, target]) => t && (target.text = t)))
             .then(redraw)
         ;
     }, 1000*cx.translateTimeoutSec);
 };
-const render = () => h("div", [
+const render = () => h("div.inputs", [
     cx.inputs.map((input, i) =>
-        h("div", 
-            h("textarea", {
+        h("div.input", [
+            h("button.copy-input", {on: { click: e => navigator.clipboard.writeText(input.text) } }, "copy"),
+            h("button.delete-input", {on: { click: e => {
+                cx.inputs = cx.inputs.filter((_, j) => j !== i);
+                redraw();
+            } } }, "delete"),
+            h("p.input-language", input.language),
+            h("textarea.input-textarea", {
                 props: {
                     value: input.text,
                 },
@@ -75,7 +84,7 @@ const render = () => h("div", [
                     }
                 },
             })
-        ),
+        ]),
     ),
     cx.loading && "loading",
     //...
@@ -86,13 +95,14 @@ const cx: Context = {
         {language: "ru", text: ""},
         {language: "en", text: ""},
         {language: "zh", text: ""},
+        {language: "fr", text: ""},
     ],
     loading: false,
     backend: {
         type: "lingva",
         hostname: "translate.plausibility.cloud",
     },
-    translateTimeoutSec: 0.3,
+    translateTimeoutSec: 1,
 };
 (window as any).cx = cx;
 
